@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -201,8 +202,15 @@ func uploadFiles(token, projectName, buildDir string) (string, string, error) {
 		}
 		defer file.Close()
 		
-		// Create form file
-		part, err := writer.CreateFormFile("files", relPath)
+		// Detect content type from extension
+		contentType := getContentTypeFromPath(relPath)
+		
+		// Create form part with proper Content-Type header and custom path header
+		h := make(textproto.MIMEHeader)
+		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="files"; filename="%s"`, relPath))
+		h.Set("Content-Type", contentType)
+		h.Set("X-File-Path", relPath) // Add custom header to preserve full path
+		part, err := writer.CreatePart(h)
 		if err != nil {
 			return err
 		}
@@ -285,4 +293,36 @@ func saveProjectConfig(bucketName, deploymentID string) error {
 	}
 	
 	return os.WriteFile(".deployer/config.json", data, 0644)
+}
+
+func getContentTypeFromPath(filename string) string {
+	ext := filepath.Ext(filename)
+	contentTypes := map[string]string{
+		".html": "text/html; charset=utf-8",
+		".css":  "text/css; charset=utf-8",
+		".js":   "application/javascript; charset=utf-8",
+		".mjs":  "application/javascript; charset=utf-8",
+		".json": "application/json",
+		".png":  "image/png",
+		".jpg":  "image/jpeg",
+		".jpeg": "image/jpeg",
+		".gif":  "image/gif",
+		".svg":  "image/svg+xml",
+		".ico":  "image/x-icon",
+		".woff": "font/woff",
+		".woff2": "font/woff2",
+		".ttf":  "font/ttf",
+		".eot":  "application/vnd.ms-fontobject",
+		".pdf":  "application/pdf",
+		".txt":  "text/plain; charset=utf-8",
+		".xml":  "application/xml",
+		".webp": "image/webp",
+		".mp4":  "video/mp4",
+		".webm": "video/webm",
+	}
+
+	if ct, ok := contentTypes[ext]; ok {
+		return ct
+	}
+	return "application/octet-stream"
 }

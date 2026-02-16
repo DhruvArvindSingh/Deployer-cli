@@ -16,6 +16,7 @@ var (
 	red    = color.New(color.FgRed).SprintFunc()
 	yellow = color.New(color.FgYellow).SprintFunc()
 	cyan   = color.New(color.FgCyan).SprintFunc()
+	blue   = color.New(color.FgBlue).SprintFunc()
 	bold   = color.New(color.Bold).SprintFunc()
 )
 
@@ -32,7 +33,7 @@ func Execute() error {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVar(&apiURL, "api", "http://localhost:8080", "Backend API URL")
+	rootCmd.PersistentFlags().StringVar(&apiURL, "api", "http://deployer-be.dsingh.fun", "Backend API URL")
 	
 	rootCmd.AddCommand(loginCmd)
 	rootCmd.AddCommand(deployCmd)

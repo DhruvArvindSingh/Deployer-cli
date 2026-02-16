@@ -2,18 +2,14 @@ package cmd
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
-	"github.com/briandowns/spinner"
 	"github.com/spf13/cobra"
 )
 
@@ -33,13 +29,8 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	printBanner()
 	printInfo("Starting authentication flow...")
 	
-	// Start local server to receive token
-	tokenChan := make(chan string, 1)
-	server := startCallbackServer(tokenChan)
-	defer server.Shutdown(context.Background())
-	
 	// Open browser to auth page
-	authURL := "http://localhost:3000"
+	authURL := "http://deployer-cli.dsingh.fun:31579"
 	printInfo(fmt.Sprintf("Opening browser to: %s", authURL))
 	printInfo("Please log in with GitHub or Google")
 	
@@ -48,58 +39,24 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		fmt.Printf("\nPlease open this URL manually: %s\n\n", authURL)
 	}
 	
-	// Wait for token with timeout
-	s := spinner.New(spinner.CharSets[14], 100*time.Millisecond)
-	s.Suffix = " Waiting for authentication..."
-	s.Start()
-	
-	select {
-	case token := <-tokenChan:
-		s.Stop()
-		printSuccess("Authentication successful!")
-		
-		// Save token to config
-		if err := saveConfig(token); err != nil {
-			return fmt.Errorf("failed to save config: %w", err)
-		}
-		
-		printSuccess("Token saved to ~/.deployer/config.json")
-		fmt.Printf("\n%s You're ready to deploy! Run %s to get started.\n\n", 
-			green("🚀"), bold("deployer deploy"))
-		return nil
-		
-	case <-time.After(5 * time.Minute):
-		s.Stop()
-		return fmt.Errorf("authentication timeout - please try again")
-	}
-}
+	fmt.Println()
+	printInfo("After logging in, copy your deployment token from the website.")
+	token := promptUser(fmt.Sprintf("%s Enter your token: ", blue("🔑")))
 
-func startCallbackServer(tokenChan chan string) *http.Server {
-	mux := http.NewServeMux()
-	
-	mux.HandleFunc("/auth/callback", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Token string `json:"token"`
-		}
-		
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "Invalid request", http.StatusBadRequest)
-			return
-		}
-		
-		tokenChan <- req.Token
-		
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]bool{"success": true})
-	})
-	
-	server := &http.Server{
-		Addr:    ":5000",
-		Handler: mux,
+	if token == "" {
+		return fmt.Errorf("token cannot be empty")
+	}
+
+	// Save token to config
+	if err := saveConfig(token); err != nil {
+		return fmt.Errorf("failed to save config: %w", err)
 	}
 	
-	go server.ListenAndServe()
-	return server
+	printSuccess("Authentication successful!")
+	printSuccess("Token saved to ~/.deployer/config.json")
+	fmt.Printf("\n%s You're ready to deploy! Run %s to get started.\n\n", 
+		green("🚀"), bold("deployer deploy"))
+	return nil
 }
 
 func saveConfig(token string) error {
